@@ -18,7 +18,11 @@
   "ai": { "binding": "AI" },
   // Generated media and uploads. R2 has a free tier and is optional at runtime:
   // without the binding the studio returns generated media inline instead.
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "tj-ai-studio-media" }],
+  // Enable R2 once in the Cloudflare dashboard (R2 -> Get started); until then
+  // Cloudflare refuses to create buckets (error 10042) and the Worker cannot be
+  // published with an R2 binding that points at a bucket that does not exist.
+  // Then uncomment this block and redeploy to store media in R2.
+  // "r2_buckets": [{ "binding": "FILES", "bucket_name": "tj-ai-studio-media" }],
   // Persistent studio data (projects, memory, activity, provider keys, evals).
   // Create it with: wrangler d1 create tj-ai-studio
   // then replace database_id below with the id Wrangler prints.
@@ -26,7 +30,7 @@
     {
       "binding": "DB",
       "database_name": "tj-ai-studio",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "dd98cd8e-ff5b-4844-a82b-4f70450cba8e",
       "migrations_dir": "migrations"
     }
   ],

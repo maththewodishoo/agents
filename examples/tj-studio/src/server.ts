@@ -158,11 +158,17 @@ export default {
         const routed = await routeAgentRequest(request, env);
         if (!routed) return fail(404, "Agent not found.");
         // A 101 handshake's headers are owned by the runtime; touching them (or
-        // rebuilding the response) aborts the socket. Harden HTTP replies only.
+        // rebuilding the response) aborts the socket. Streamed responses (SSE,
+        // get-messages) hand back immutable headers, which throw on set().
+        // Harden only replies whose headers can still be written.
         if (routed.status !== 101) {
-          routed.headers.set("x-content-type-options", "nosniff");
-          routed.headers.set("referrer-policy", "no-referrer");
-          routed.headers.set("x-frame-options", "DENY");
+          try {
+            routed.headers.set("x-content-type-options", "nosniff");
+            routed.headers.set("referrer-policy", "no-referrer");
+            routed.headers.set("x-frame-options", "DENY");
+          } catch {
+            // Headers already committed by a streaming body: return untouched.
+          }
         }
         return routed;
       }
