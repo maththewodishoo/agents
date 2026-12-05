@@ -1,0 +1,48 @@
+name: Deploy TJ AI Studio
+
+on:
+  push:
+    branches:
+      - freebuff/8b518cab6bc88611557cd21b
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-tj-ai-studio
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: freebuff/8b518cab6bc88611557cd21b
+
+      - name: Setup pnpm and Node
+        uses: ./.github/actions/install
+
+      - name: Build workspace packages
+        run: pnpm run build
+
+      - name: Build and deploy TJ AI Studio
+        working-directory: examples/tj-studio
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm run deploy
+```
+
+Wait, the install action uses pnpm install --frozen-lockfile from root. Good. But the example's `npm run deploy` uses npm, not pnpm. The example has package.json with scripts. Since node_modules is installed via pnpm workspace, `npm run deploy` should work because pnpm symlinks. Actually, `npm run deploy` runs `vite build && wrangler deploy`. vite and wrangler are in node_modules/.bin. With pnpm, they should be available. But using `npm` instead of `pnpm` might cause issues. Let me use `pnpm run deploy` instead? The example package.json has "deploy": "vite build && wrangler deploy". pnpm can run it. But pnpm run deploy in the example directory should work since pnpm is available. Let me use pnpm.
+
+Actually, the example's package.json scripts use npm conventions but pnpm can run them. Let me use `pnpm run deploy` to be consistent with the monorepo. But wait, does the example have a pnpm-lock? No, it uses the root lockfile. `pnpm run deploy` in the example dir should work because pnpm resolves the workspace.
+
+Let me change to `pnpm run deploy`. Actually, to be safe and match the existing convention, let me keep `npm run deploy` since that's what the package.json defines and the user asked for. But npm might not find the binaries. Let me think...
+
+In a pnpm workspace, `node_modules/.bin` is hoisted or symlinked. When you `cd examples/tj-studio && npm run deploy`, npm looks for `node_modules/.bin/vite` starting from the example dir. pnpm creates a node_modules in the example dir (or symlinks). Actually, pnpm uses a content-addressable store and symlinks. The example's node_modules should have .bin/vite and .bin/wrangler if they're dependencies. Let me check.<|end|><|start|> myList_directory? no, let me just check.<|end|><|start|>-assistant to=run_terminal_command<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
+cd /workspace/chats/8b518cab6bc88611557cd21b/examples/tj-studio && ls node_modules/.bin 2>/dev/null | grep -E 'vite|wrangler' ; echo "---root---"; ls /workspace/chats/8b518cab6bc88611557cd21b/node_modules/.bin 2>/dev/null | grep -E 'vite|wrangler' | head
