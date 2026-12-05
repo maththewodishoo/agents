@@ -20,8 +20,8 @@
     "@ai-sdk/google": "^4.0.0",
     "@ai-sdk/openai": "^4.0.0",
     "@cloudflare/ai-chat": "*",
-    "agents": "*",
     "@phosphor-icons/react": "^2.1.10",
+    "agents": "*",
     "ai": "^7.0.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
@@ -37,7 +37,7 @@
     "@vitejs/plugin-react": "^6.0.3",
     "typescript": "^6.0.3",
     "vite": "^8.1.6",
-    "vitest": "^4.1.11",
+    "vitest": "4.1.11",
     "wrangler": "^4.145.0"
   }
 }
