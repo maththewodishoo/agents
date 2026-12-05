@@ -431,6 +431,62 @@ async function providerHttpError(
 }
 
 /**
+ * Wraps a Workers AI model so consecutive duplicate text deltas are dropped.
+ * Workers AI sometimes returns the same chunk in both its native `response`
+ * field and the OpenAI-shaped `choices` field, which would otherwise be
+ * streamed twice.
+ */
+function dedupWorkersAiModel(model: LanguageModel): LanguageModel {
+  const base = model as unknown as {
+    doStream?: (options: unknown) => Promise<{ stream: ReadableStream<unknown>; [key: string]: unknown }>;
+    [key: string]: unknown;
+  };
+  if (typeof base.doStream !== "function") return model;
+  const original = base.doStream.bind(base);
+  const wrapped = Object.create(base);
+  wrapped.doStream = async (options: unknown) => {
+    const result = (await original(options)) as {
+      stream: ReadableStream<unknown>;
+      [key: string]: unknown;
+    };
+    const reader = result.stream.getReader();
+    let lastDelta: string | undefined;
+    let seenText = false;
+    const stream = new ReadableStream({
+      async pull(controller) {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) {
+            controller.close();
+            return;
+          }
+          const part = value as { type?: string; delta?: unknown } | null;
+          if (part && part.type === "text-delta" && typeof part.delta === "string") {
+            if (seenText && part.delta === lastDelta) {
+              // Drop the duplicate delta.
+              continue;
+            }
+            lastDelta = part.delta;
+            seenText = true;
+          } else {
+            // Reset tracking when a different part arrives.
+            lastDelta = undefined;
+            seenText = false;
+          }
+          controller.enqueue(value);
+          return;
+        }
+      },
+      cancel(reason) {
+        void reader.cancel(reason);
+      }
+    });
+    return { ...result, stream };
+  };
+  return wrapped as unknown as LanguageModel;
+}
+
+/**
  * Resolves an AI SDK model for the streaming assistant. Workers AI models are
  * free-tier; configured providers use their stored key server-side only.
  */
@@ -446,11 +502,16 @@ export async function resolveChatModel(
       );
     }
     const workersai = createWorkersAI({ binding: env.AI });
-    return workersai(
+    const base = workersai(
       modelId ||
         env.ASSISTANT_MODEL ||
         "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
     );
+    // Workers AI can emit the same delta twice (once in its native
+    // `response` field and once in the OpenAI-shaped `choices` field).
+    // Collapse consecutive identical text deltas so the assistant never
+    // shows duplicated words.
+    return dedupWorkersAiModel(base);
   }
 
   const providerId = modelId.slice(0, modelId.indexOf(":"));
