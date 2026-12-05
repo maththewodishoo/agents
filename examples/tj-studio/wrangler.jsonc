@@ -1,0 +1,49 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tj-ai-studio",
+  "main": "src/server.ts",
+  "compatibility_date": "2026-06-11",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/agents/*"]
+  },
+  // Workers AI powers the assistant, agent tasks, research summaries and
+  // image/speech generation. It has a free daily allowance; no billing is
+  // switched on by this repository.
+  // Deployed Workers call Workers AI directly. Local `vite dev` starts without
+  // Cloudflare credentials; AI calls then fail with a clear error instead of
+  // blocking startup. Add "remote": true if you are logged in and want live AI
+  // during local development.
+  "ai": { "binding": "AI" },
+  // Generated media and uploads. R2 has a free tier and is optional at runtime:
+  // without the binding the studio returns generated media inline instead.
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "tj-ai-studio-media" }],
+  // Persistent studio data (projects, memory, activity, provider keys, evals).
+  // Create it with: wrangler d1 create tj-ai-studio
+  // then replace database_id below with the id Wrangler prints.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tj-ai-studio",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "class_name": "StudioAgent", "name": "StudioAgent" },
+      { "class_name": "Assistant", "name": "Assistant" }
+    ]
+  },
+  "migrations": [
+    {
+      "new_sqlite_classes": ["StudioAgent", "Assistant"],
+      "tag": "v1"
+    }
+  ],
+  "vars": {
+    "ASSISTANT_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+  },
+  "observability": { "enabled": true }
+}
